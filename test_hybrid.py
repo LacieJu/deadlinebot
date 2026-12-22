@@ -258,6 +258,25 @@ class Tests(unittest.TestCase):
         with self.assertRaises(sqlite3.IntegrityError):
             self.b.tra_loi("Thêm báo cáo AI ngày mai\nĐọc sách ngày mai")
         self.assertEqual(self.b.ds(),before)
+    def test_declarative_completion_screenshot(self):
+        g=FakeGemini([]);self.b.gemini=g
+        r=self.b.tra_loi("Tôi đã làm xong công việc số 1.")
+        self.assertIn("đã đánh dấu hoàn thành",r)
+        self.assertEqual(self.b.ds("so=1")[0][5],1)
+        self.assertEqual(self.b.ds("so=2")[0][5],0)
+        self.assertEqual(g.calls,[])
+        self.assertIn("từ trước",self.b.tra_loi("Tôi đã làm xong công việc số 1."))
+    def test_completion_declarations_by_name_and_subject(self):
+        g=FakeGemini([]);self.b.gemini=g
+        self.assertIn("đã đánh dấu hoàn thành",self.b.tra_loi("Mình đã làm xong đi tập thể dục rồi"))
+        self.assertIn("đã đánh dấu hoàn thành",self.b.tra_loi("Công việc số 1 đã hoàn thành"))
+        self.assertEqual(g.calls,[])
+    def test_completion_question_never_mutates(self):
+        g=FakeGemini([plan("hoan_thanh",task_id=1)]);self.b.gemini=g
+        before=self.b.ds()
+        for c in ("Tôi đã làm xong công việc số 1 chưa?","Tôi chưa làm xong công việc số 1","Việc nào đã hoàn thành?"):
+            self.b.tra_loi(c)
+            self.assertEqual(self.b.ds(),before)
     def test_api_http_payload(self):
         class Resp:
             def __enter__(self): return self

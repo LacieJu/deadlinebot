@@ -3,7 +3,7 @@ from functools import lru_cache
 from nlp import tach, bo_dau, bay_gio
 from train import huan_luyen
 from hoidap import HoiDap, DU_LIEU, faq_route
-from dialogue import norm, query_info, read_question
+from dialogue import norm, query_info, read_question, completion_statement
 
 HUONG_DAN = """Mình có thể giúp bạn:
 1. Tạo deadline: cho mình biết tên việc, ngày hạn, giờ và mức ưu tiên (nếu có).
@@ -492,6 +492,24 @@ class Bot:
         # Handle a multi-line list before any single-intent parser or pending update.
         batch=self._batch_create(c,now)
         if batch is not None:return batch
+        # Recognize a statement of completion before retrieval or FAQ routing.
+        if completion_statement(c):
+            self.context.pop("pending",None);self.dang_cho=None
+            e=tach(c,now); i=e.get("id")
+            if i is not None:
+                if not 0<i<2**63:return "Mã số công việc chưa hợp lệ."
+                rows=self.ds("so=?",(i,))
+                if not rows:return f"Mình không tìm thấy công việc số {i}."
+            else:
+                rows=[r for r in self.ds() if norm(r[1]) and re.search(r"(?<![a-z0-9])"+re.escape(norm(r[1]))+r"(?![a-z0-9])",s)]
+                if not rows and re.search(r"\b(?:viec do|viec nay|viec ay|cai do|cai nay)\b",s) and len(self.context.get("last_ids",[]))==1:
+                    rows=self.ds("so=?",(self.context["last_ids"][0],))
+            if len(rows)!=1:
+                self.context["pending"]={"action":"hoan_thanh"}
+                return "Bạn đã hoàn thành công việc nào? Bạn nhắn mã số hoặc tên công việc nhé." + ("\n\n"+self.hien(rows) if rows else "")
+            row=rows[0];self.context["last_ids"]=[row[0]]
+            if row[5]:return "Công việc này đã được đánh dấu hoàn thành từ trước:\n\n"+self.hien(rows)
+            return self._execute_plan({"action":"hoan_thanh","task_id":row[0]},f"hoàn thành việc {row[0]}")
         # A complete new task is never an answer to an unrelated old edit, nor a FAQ.
         create=self._clear_create_plan(c,now)
         if create is not None and not (pending.get("action")=="them" and not pending.get("name") and not re.match(r"(?:them|tao|ghi|luu)\b",s)):

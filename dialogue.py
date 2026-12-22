@@ -16,7 +16,22 @@ def read_question(c):
     return bool(re.search(r"\b(?:gi|nao|bao nhieu|may viec|khi nao|bao gio|the nao|ra sao|o dau|phai khong|dung khong)\b",s) or re.search(r"\bco\b.*\bkhong$",s) or c.rstrip().endswith("?") or re.match(r"(?:(?:hay|cho minh|giup minh) )?(?:xem|tim|tra cuu|kiem tra|liet ke|danh sach)\b",s))
 
 
+def completion_statement(c):
+    """A declaration of a completed task is a write, not a status question."""
+    s=norm(c)
+    if read_question(c) or c.rstrip().endswith("?") or re.search(r"\b(?:chua|khong|co phai|gia su|neu|se|can|phai|du dinh|muon)\b",s):
+        return False
+    done=r"(?:da (?:lam xong|hoan thanh|xong|nop)|(?:lam xong|hoan thanh|nop).+ roi)"
+    if re.match(r"^(?:(?:toi|minh|tao|to|em|anh|chi) )?"+done+r"(?:\b|$)",s):
+        return True
+    # Subject-first declarations require a specific task reference.
+    if tach(c).get("id") and re.search(r"\b(?:da (?:lam xong|hoan thanh|xong|nop)|(?:lam xong|hoan thanh|xong) roi)\b",s):
+        return bool(re.match(r"^(?:cong viec|viec|deadline|ma|so|#)",s))
+    return False
+
+
 def query_info(c, now, previous=None):
+    if completion_statement(c): return None
     s = norm(c); e = tach(c, now); p = {}
     write = bool(re.match(r'(?:(?:hay|giup minh|minh muon|toi muon|tao muon|ban hay) )*(?:them|tao|ghi|luu|xoa|huy|bo|sua|doi|dieu chinh|cap nhat|doi han|doi ten|danh dau|hoan thanh|dat uu tien|nang|ha)\b', s))
     question = read_question(c) or bool(re.search(r'\b(?:la gi|nhung gi|viec gi|gi can lam|gi phai lam|bao nhieu|may viec|khi nao|bao gio|nao (?:chua|da|can|phai)|chua\?|khong\?|nao khong|chua nhi|xong chua|da xong chua|co .* khong)\b', bo_dau(c))) or c.rstrip().endswith('?') or bool(re.search(r"\b(?:viec nao|deadline nao)\b",s))
