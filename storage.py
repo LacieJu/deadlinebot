@@ -22,6 +22,7 @@ class Postgres:
             return self.conn.execute(sql,args)
         except self.pg.IntegrityError as exc:
             raise sqlite3.IntegrityError("database constraint") from exc
+    def transaction(self): return self.conn.transaction()
     def commit(self): pass
     def close(self): self.conn.close()
 

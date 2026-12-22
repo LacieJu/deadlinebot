@@ -51,7 +51,7 @@ def faq_route(c):
         return True,7
     if has(r"\b(?:nhac nho|nhac truoc|thong bao|chuong bao|tu dong nhac)\b") and (explanation or has(r"\b(?:co|duoc|khong)\b")) and not has(r"\b(?:vao|luc|hom nay|ngay mai|mai)\b"):
         return True,4
-    if has(r"\b(?:du lieu|bao mat|luu o dau|mat du lieu|tai khoan khach)\b") and (explanation or has(r"\b(?:co|o dau|khong|mat|luu)\b")):
+    if has(r"\b(?:du lieu|bao mat|luu o dau|mat du lieu|tai khoan khach)\b") and (explanation or has(r"\b(?:o dau|bi mat|mat du lieu|luu|bao mat|an toan|ai xem)\b") or has(r"\bco\b.*\bkhong$")):
         return True,5
     if explanation:
         if has(r"\b(?:nhap|ghi|dinh dang|hieu)\b") and has(r"\b(?:ngay|gio|thoi gian)\b") and not has(r"\b(?:them|tao|sua|doi|xoa)\b"):

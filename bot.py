@@ -278,17 +278,16 @@ class Bot:
             explicit = tach(c).get("id")
             alone = re.fullmatch(r"\s*#?(\d+)\s*",c)
             last = self.context.get("last_ids",[])
-            pending = self.context.get("pending") or {}
             if (explicit is not None and explicit != p["task_id"]) or (alone and int(alone[1]) != p["task_id"]): return []
+            reference=bool(re.search(r"\b(?:viec do|cai do|no|viec nay|cai nay|viec ay)\b",norm(c)))
             if (explicit == p["task_id"] or (alone and int(alone[1]) == p["task_id"])
-                    or last == [p["task_id"]] or pending.get("task_id") == p["task_id"]):
+                    or (reference and last == [p["task_id"]])):
                 return [r for r in rows if r[0] == p["task_id"]]
             # If the model supplied an unsupported code, only match a stated name.
         if p.get("target"):
             terms = set(re.findall(r"[a-z0-9]+",bo_dau(p["target"])))
-            # Do not select a name invented by the model. Current input or prior request must mention it.
-            origin = norm(c + " " + str((self.context.get("pending") or {}).get("target","")))
-            if terms and terms <= set(re.findall(r"[a-z0-9]+",origin)):
+            # Do not select a name invented by the model; current input must mention it.
+            if terms and terms <= set(re.findall(r"[a-z0-9]+",norm(c))):
                 matches = [r for r in rows if terms <= set(re.findall(r"[a-z0-9]+",bo_dau(r[1])))]
                 return matches
         if re.search(r"\b(?:viec do|cai do|no|viec nay|cai nay|viec ay)\b",norm(c)):
@@ -328,6 +327,8 @@ class Bot:
             rows=self.ds("so=(SELECT MAX(so) FROM viec WHERE chu=?)",(self.chu,))
             self.context.update(last_ids=[r[0] for r in rows]); self.context.pop("pending",None)
             return "Mình đã ghi lại deadline mới:\n\n"+self.hien(rows)
+        if a=="uu_tien" and tach(c).get("ngay") and not tach(c).get("id") and not re.match(r"^(?:(?:hay|giup minh|ban hay) )*(?:doi|dat|chinh|nang|ha|cap nhat|sua|cho)\b",s):
+            return "Bạn muốn tạo công việc mới hay đổi mức ưu tiên của việc đã có? Mình chưa thay đổi công việc nào."
         rows=self._target(p,c)
         if len(rows)!=1:
             self.context["pending"]={k:v for k,v in p.items() if v and k!="task_id"}
@@ -362,9 +363,49 @@ class Bot:
         if re.match(r"(?:(?:hay|giup minh|minh|toi|tao) )*(?:xem|tim|tra cuu|kiem tra|xoa|huy|sua|doi|chuyen|lui|danh dau|hoan thanh viec)\b",s): return False
         name=re.sub(r"^(?:(?:minh|toi|tao|can|phai|muon|se|co viec) )+","",name)
         if e.get("ngay") or e.get("gio"):
-            return bool(re.match(r"(?:nop|lam|hoan thanh bai|doc|on|hoc|thi|hop|gui|dong|thanh toan|mua|don|di|chuan bi|viet|nhan|tra|gap|bai tap|bao cao|do an|bai lab|slide thuyet trinh|tieu luan|deadline|lich hop)\b",name))
+            return bool(re.match(r"(?:nop|lam|hoan thanh (?!viec\b|cong viec\b|roi\b)\S+|doc|on|hoc|thi|hop|gui|dong|thanh toan|mua|don|di|chuan bi|viet|nhan|tra|gap|bai tap|bao cao|do an|bai lab|slide thuyet trinh|tieu luan|deadline|lich hop)\b",name))
         # A bare imperative with a nonempty task can start a clarification.
         return bool(re.match(r"(?:nop|lam|doc|on|hoc|hop|gui|dong|thanh toan|chuan bi|viet)\s+\S+",name))
+
+    @staticmethod
+    def _create_fields(e):
+        name=re.sub(r"(?i)^\s*(?:(?:lại|lai|lịch|lich|note|bổ sung|bo sung|cần|can|phải|phai|muốn|muon|mình|minh|tôi|toi|tao|sẽ|se)\b\s*)+", "",e.get("ten","")).strip()
+        return {"action":"them","name":name,"date":e.get("ngay",""),"time":e.get("gio",""),"priority":e.get("uu_tien","")}
+
+    def _clear_create_plan(self, c, now):
+        """Conservative complete create statement; no question, existing-ID reference or uncertain fields."""
+        s=norm(c); e=tach(c,now)
+        if read_question(c) or e.get("id") or e.get("loi") or not e.get("ngay"):
+            return None
+        if re.search(r"\b(?:dung|khong muon|khong can|chua muon|khong duoc|da xong|lam xong|nhac truoc|nhac nho|sac nhac|lap lai|moi ngay|hang ngay|hang tuan|moi tuan|va xoa|va sua|va doi|roi xoa|roi sua)\b",s):
+            return None
+        explicit=bool(re.match(r"(?:(?:hay|giup minh|minh muon|toi muon|tao muon|ban hay) )*(?:them|tao|ghi|luu|note|nhac|dat lich|bo sung)\b",s))
+        if not (explicit or self._implicit_create(s,c,e)):return None
+        p=self._create_fields(e)
+        if not p["name"] or not self._valid_plan(p):return None
+        return p
+
+    def _batch_create(self, c, now):
+        parts=[re.sub(r"^\s*(?:[-•*]\s+|\d+[.)]\s+)","",x.strip()) for x in re.split(r"[\r\n;]+",c) if x.strip()]
+        if len(parts)<2:return None
+        # A list is a new request, not an answer to a pending edit.
+        self.context.pop("pending",None);self.dang_cho=None
+        if len(parts)>10:
+            return "Bạn gửi tối đa 10 công việc mỗi lần nhé. Mình chưa thay đổi công việc nào."
+        plans=[self._clear_create_plan(x,now) for x in parts]
+        if any(p is None for p in plans):
+            bad=", ".join(str(i+1) for i,p in enumerate(plans) if p is None)
+            return f"Mình chưa thể ghi cả danh sách vì dòng {bad} chưa rõ tên, ngày hạn hoặc thao tác. Bạn kiểm tra lại hoặc gửi từng việc nhé. Mình chưa thay đổi công việc nào."
+        rows=[]
+        # Validate the full batch first, then insert atomically in either supported DB.
+        transaction=self.db.transaction() if hasattr(self.db,"transaction") else self.db
+        with transaction:
+            for p in plans:
+                self.db.execute("INSERT INTO viec(ten,ngay,gio,uu_tien,chu,so) VALUES(?,?,?,?,?,(SELECT COALESCE(MAX(so),0)+1 FROM viec WHERE chu=?))",
+                    (p["name"],p["date"],p["time"] or "23:59",p["priority"] or "Trung bình",self.chu,self.chu))
+                rows.extend(self.ds("so=(SELECT MAX(so) FROM viec WHERE chu=?)",(self.chu,)))
+        self.context["last_ids"]=[r[0] for r in rows]
+        return f"Mình đã ghi lại {len(rows)} deadline mới:\n\n"+self.hien(rows)
 
     def _fast_write(self, c, now, pending):
         """Return a local response for unambiguous commands, or None for Gemini."""
@@ -384,12 +425,9 @@ class Bot:
             implicit=False
         if explicit or implicit:
             if e.get("loi"): return e["loi"]+" Bạn nhập lại thời gian nhé."
-            name=e.get("ten","")
-            # Strip extra create framing that older parser leaves in the title.
-            name=re.sub(r"(?i)^\s*(?:(?:lại|lai|lịch|lich|note|bổ sung|bo sung|cần|can|phải|phai|muốn|muon|mình|minh|tôi|toi|tao|sẽ|se)\b\s*)+", "",name).strip()
-            if implicit and not name: return None
+            p=self._create_fields(e)
+            if implicit and not p["name"]: return None
             self.context.pop("pending",None); self.dang_cho=None
-            p={"action":"them","name":name,"date":e.get("ngay",""),"time":e.get("gio",""),"priority":e.get("uu_tien","")}
             # _execute_plan uses the same validation and SQL path as Gemini.
             return self._execute_plan(p,c)
 
@@ -451,6 +489,14 @@ class Bot:
             return "Được rồi, mình sẽ không thay đổi công việc."
         if re.search(r"\b(?:va|roi|sau do)\s+(?:xoa|sua|them|tao|hoan thanh|danh dau|doi)\b",s) and re.search(r"\b(?:xoa|sua|them|tao|hoan thanh|danh dau|doi)\b",s.split(" va ")[0]):
             return "Bạn nhắn từng yêu cầu một giúp mình để tránh thay đổi nhầm công việc nhé."
+        # Handle a multi-line list before any single-intent parser or pending update.
+        batch=self._batch_create(c,now)
+        if batch is not None:return batch
+        # A complete new task is never an answer to an unrelated old edit, nor a FAQ.
+        create=self._clear_create_plan(c,now)
+        if create is not None and not (pending.get("action")=="them" and not pending.get("name") and not re.match(r"(?:them|tao|ghi|luu)\b",s)):
+            self.context.pop("pending",None);self.dang_cho=None
+            return self._execute_plan(create,"thêm "+c)
         is_faq, topic = faq_route(c)
         if is_faq:
             # FAQ never queries or mutates task records. Preserve an unfinished create.
@@ -484,7 +530,9 @@ class Bot:
                 for key,field in (("date","ngay"),("time","gio"),("priority","uu_tien")):
                     if e.get(field):p[key]=e[field]
                 if e.get("loi"):return e["loi"]
-                if not re.match(r"^(?:them|tao|xoa|sua|hoan thanh|danh dau|xem|tim)\b",s) and p!=pending:
+                remainder=norm(e.get("ten",""))
+                field_only=not remainder or bool(re.fullmatch(r"(?:(?:sang|thanh|vao|luc|doi|ngay|gio|uu tien|han|muc|cao|thap|trung binh|nhe|nha)\s*)+",remainder))
+                if field_only and not re.match(r"^(?:them|tao|xoa|sua|hoan thanh|danh dau|xem|tim)\b",s) and p!=pending:
                     return self._execute_plan(p,f"{label} việc {pending['task_id']}")
             if not re.match(r"^(?:them|tao|xoa|sua|doi|hoan thanh|danh dau|xong|xem|tim|cam on|chao)\b",s) and not re.search(r"\b(?:khong|chua|huy)\b",s):
                 matches=[r for r in self.ds() if norm(r[1])==s]

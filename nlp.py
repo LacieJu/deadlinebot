@@ -21,6 +21,8 @@ def tach(text, now=None):
     if m: r["id"] = int(m[1])
     m = tim(r"\b(?:(?:muc )?(?:do )?uu tien(?: (?:la|thanh|len|xuong))? |(?:la|len|xuong) )(cao|trung binh|thap|gap|khan)\b|\b(gap|khan)(?= lam\b| cap\b)(?: lam| cap)")
     if m: r["uu_tien"] = {"trung binh": "Trung bình", "thap": "Thấp"}.get(m[1] or m[2], "Cao")
+    elif m := tim(r"(?:[,;]\s*)?\b(?:viec (?:nay|do) )?(?:kha|rat|hoi|hoi bi) (?:gap|khan cap)\b"):
+        r["uu_tien"] = "Cao"
     buoi_ngay = None
     if m := tim(r"\b(?:(?:vao|luc|truoc) )*(?<!trong )\b(\d{1,2})\s*(?:h|:|gio\b)(?:\s*(\d{2})(?![\d/]))?( ruoi)?(?: (sang|trua|chieu|toi|dem)(?: (nay|mai))?)?"):
         h, ph, b = int(m[1]), int(m[2] or (30 if m[3] else 0)), m[4]
@@ -37,9 +39,10 @@ def tach(text, now=None):
         elif m := tim(r"\b(\d+) ngay nua\b"): day = now.date() + dt.timedelta(int(m[1]))
         elif m := tim(r"\b(hom nay|(?:sang|trua|chieu|toi|dem) (?:nay|mai)|(?:ngay )?mai|ngay kia|mot)\b"):
             day = now.date() + dt.timedelta(0 if m[1].endswith(" nay") else 2 if m[1] in ("ngay kia", "mot") else 1)
-        elif m := tim(r"\b(?:thu ([2-7]|hai|ba|tu|nam|sau|bay)|chu nhat)( tuan sau)?\b"):
+        elif m := tim(r"\b(?:thu ([2-7]|hai|ba|tu|nam|sau|bay)|chu nhat)( tuan sau| tuan nay)?\b"):
             wd = (int(m[1]) - 2 if m[1].isdigit() else {"hai":0, "ba":1, "tu":2, "nam":3, "sau":4, "bay":5}[m[1]]) if m[1] else 6
-            if m[2]: day = now.date() + dt.timedelta(7 - now.weekday() + wd)
+            if m[2] == " tuan sau": day = now.date() + dt.timedelta(7 - now.weekday() + wd)
+            elif m[2] == " tuan nay": day = now.date() + dt.timedelta(wd - now.weekday())
             else: day = now.date() + dt.timedelta((wd - now.weekday()) % 7)
         elif m := tim(r"\bcuoi tuan( sau| nay)?\b"):
             day = now.date() + dt.timedelta((7 if m[1] == " sau" else 0) + 6 - now.weekday())
@@ -49,6 +52,7 @@ def tach(text, now=None):
     if day: r["ngay"] = day.isoformat()
     t = "".join(" " if any(a <= i < b for a, b in spans) else c for i, c in enumerate(goc))
     t = re.sub(r"(?i)^\s*(?:(?:hãy|giúp|cho|mình|tôi|tao|thêm|tạo|đặt|ghi|nhắc|lưu|mới|deadline|công việc|việc|them|tao|nhac)\b[\s:]*)+", "", t)
-    t = re.sub(r"(?i)(\s+(hạn|han|vào|vao|lúc|trước|đến|ưu tiên|nhé|nha))+\s*$", "", " ".join(t.split()))
+    t = " ".join(t.split()).strip(" ,.:-;!?")
+    t = re.sub(r"(?i)(\s+(hạn|han|vào|vao|lúc|trước|đến|ưu tiên|nhé|nha))+\s*$", "", t)
     r["ten"] = t.strip(" ,.:-")
     return r

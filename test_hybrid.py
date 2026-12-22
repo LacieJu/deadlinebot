@@ -219,6 +219,45 @@ class Tests(unittest.TestCase):
         self.assertIn("đã hoàn thành tất cả",self.b.tra_loi("danh sách công việc cần làm"))
         self.assertIn("không có công việc nào quá hạn",self.b.tra_loi("việc nào quá hạn"))
         self.assertIn("mức ưu tiên cao",self.b.tra_loi("việc nào ưu tiên cao"))
+    def test_screenshot_database_subject_is_new_task(self):
+        g=FakeGemini([]);self.b.gemini=g
+        self.b.context["pending"]={"action":"sua","task_id":2,"target":"đi tập thể dục"}
+        old=self.b.ds("so=2")[0]
+        with patch("bot.bay_gio",return_value=dt.datetime(2026,12,22,10)):
+            r=self.b.tra_loi("Ôn thi cơ sở dữ liệu lúc 7h tối thứ Sáu tuần này.")
+        self.assertIn("Ôn thi cơ sở dữ liệu",r)
+        row=next(r for r in self.b.ds() if r[1]=="Ôn thi cơ sở dữ liệu")
+        self.assertEqual(row[2:5],("2026-12-25","19:00","Trung bình"))
+        self.assertEqual(self.b.ds("so=2")[0],old);self.assertEqual(g.calls,[])
+        self.assertIn("lưu trong cơ sở dữ liệu",self.b.tra_loi("dữ liệu của mình có bị mất không"))
+    def test_screenshot_batch_preserves_previous_task(self):
+        g=FakeGemini([plan("uu_tien",task_id=2,priority="Cao")]);self.b.gemini=g
+        self.b.context["pending"]={"action":"sua","task_id":2,"target":"đi tập thể dục"}
+        before=self.b.ds()
+        with patch("bot.bay_gio",return_value=dt.datetime(2026,12,22,10)):
+            r=self.b.tra_loi("Sáng mai 8h họp nhóm làm đồ án, ưu tiên cao.\nCuối tuần phải hoàn thành slide thuyết trình.\nĐóng học phí trước 17h ngày 30/12, việc này khá gấp.\nĐọc tài liệu tiếng Anh vào 3 ngày nữa, ưu tiên thấp.")
+        self.assertIn("4 deadline mới",r)
+        actual={x[1]:x[2:5] for x in self.b.ds() if x not in before}
+        self.assertEqual(actual,{
+            "họp nhóm làm đồ án":("2026-12-23","08:00","Cao"),
+            "hoàn thành slide thuyết trình":("2026-12-27","23:59","Trung bình"),
+            "Đóng học phí":("2026-12-30","17:00","Cao"),
+            "Đọc tài liệu tiếng Anh":("2026-12-25","23:59","Thấp")})
+        for row in before:self.assertIn(row,self.b.ds())
+        self.assertEqual(g.calls,[]);self.assertNotIn("pending",self.b.context)
+    def test_batch_invalid_never_mutates(self):
+        before=self.b.ds()
+        r=self.b.tra_loi("Thêm báo cáo AI ngày mai\nXóa việc 1")
+        self.assertIn("chưa thay đổi công việc nào",r);self.assertEqual(self.b.ds(),before)
+        r=self.b.tra_loi("Thêm báo cáo AI ngày mai\nĐọc sách")
+        self.assertIn("dòng 2",r);self.assertEqual(self.b.ds(),before)
+    def test_batch_sqlite_rolls_back_on_error(self):
+        import sqlite3
+        before=self.b.ds()
+        self.b.db.execute("CREATE TRIGGER fail_batch BEFORE INSERT ON viec WHEN NEW.ten='Đọc sách' BEGIN SELECT RAISE(ABORT, 'test'); END")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.b.tra_loi("Thêm báo cáo AI ngày mai\nĐọc sách ngày mai")
+        self.assertEqual(self.b.ds(),before)
     def test_api_http_payload(self):
         class Resp:
             def __enter__(self): return self
