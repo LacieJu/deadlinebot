@@ -69,8 +69,14 @@ function formatReply(bubble,text){
   }
   const row=node("div","reply-line");
   if(!line.trim()){row.classList.add("reply-gap");bubble.append(row);continue}
+  const guide=line.match(/^(\s*\d+\.\s*(?:Tạo deadline:|Xem danh sách công việc|Tra cứu deadline|Cập nhật ngày, giờ hoặc tên|Đặt mức ưu tiên:|Đánh dấu công việc đã hoàn thành|Xóa công việc))(.*)$/i);
+  const greeting=line.match(/^(Chào bạn! Mình là DeadlineBot)(.*)$/i);
+  const tip=line.match(/^(Khi sửa, xóa hoặc đánh dấu hoàn thành, bạn nhớ kèm )(mã số)(.*)$/i);
   const field=line.match(/^(\s*(?:\d+\.\s*)?[^:]{1,70}:)(.*)$/);
-  if(field){row.append(node("strong","reply-heading",field[1]),document.createTextNode(field[2]));}
+  if(guide){row.append(node("strong","reply-heading",guide[1]),document.createTextNode(guide[2]));}
+  else if(greeting){row.append(node("strong","reply-heading",greeting[1]),document.createTextNode(greeting[2]));}
+  else if(tip){row.append(document.createTextNode(tip[1]),node("strong","reply-heading",tip[2]),document.createTextNode(tip[3]));}
+  else if(field){row.append(node("strong","reply-heading",field[1]),document.createTextNode(field[2]));}
   else if(i===0&&(lines[1]===""||lines.length>1))row.append(node("strong","reply-heading",line));
   else row.textContent=line;
   bubble.append(row);
