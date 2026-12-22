@@ -24,8 +24,11 @@ def tach(text, now=None):
     elif m := tim(r"(?:[,;]\s*)?\b(?:viec (?:nay|do) )?(?:kha|rat|hoi|hoi bi) (?:gap|khan cap)\b"):
         r["uu_tien"] = "Cao"
     buoi_ngay = None
+    # A leading time-of-day can precede a weekday/date (e.g. "Chiều thứ Sáu lúc 3h ...").
+    prefix_period = re.match(r"^(sang|trua|chieu|toi|dem)\s+(?:(?:ngay )?(?:mai|nay|kia|thu\b|chu nhat|hom nay|hom mai)|\d{1,2}(?:h| gio|/))",s)
+    prefix = prefix_period[1] if prefix_period and not goc.lower().startswith("tôi ") else None
     if m := tim(r"\b(?:(?:vao|luc|truoc) )*(?<!trong )\b(\d{1,2})\s*(?:h|:|gio\b)(?:\s*(\d{2})(?![\d/]))?( ruoi)?(?: (sang|trua|chieu|toi|dem)(?: (nay|mai))?)?"):
-        h, ph, b = int(m[1]), int(m[2] or (30 if m[3] else 0)), m[4]
+        h, ph, b = int(m[1]), int(m[2] or (30 if m[3] else 0)), m[4] or prefix
         if (b in ("chieu", "toi") and h < 12) or (b == "trua" and h < 5) or (b == "dem" and 6 <= h < 12): h += 12
         if b == "dem" and h == 12: h, ph = 23, 59
         if h < 24 and ph < 60: r["gio"] = f"{h:02d}:{ph:02d}"
@@ -50,6 +53,8 @@ def tach(text, now=None):
         r["loi"] = "Ngày không hợp lệ."
     day = day or buoi_ngay
     if day: r["ngay"] = day.isoformat()
+    if prefix and day:
+        spans.append(prefix_period.span(1))
     t = "".join(" " if any(a <= i < b for a, b in spans) else c for i, c in enumerate(goc))
     t = re.sub(r"(?i)^\s*(?:(?:hãy|giúp|cho|mình|tôi|tao|thêm|tạo|đặt|ghi|nhắc|lưu|mới|deadline|công việc|việc|them|tao|nhac)\b[\s:]*)+", "", t)
     t = " ".join(t.split()).strip(" ,.:-;!?")

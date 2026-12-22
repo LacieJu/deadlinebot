@@ -277,6 +277,54 @@ class Tests(unittest.TestCase):
         for c in ("Tôi đã làm xong công việc số 1 chưa?","Tôi chưa làm xong công việc số 1","Việc nào đã hoàn thành?"):
             self.b.tra_loi(c)
             self.assertEqual(self.b.ds(),before)
+    def test_priority_selection_reordered_words_and_reason(self):
+        g=FakeGemini([]);self.b.gemini=g
+        for c in ("Tôi nên ưu tiên công việc nào trước?","Nên làm công việc nào trước?","Việc gì cần ưu tiên?","Tôi nên ưu tiên việc nào?"):
+            r=self.b.tra_loi(c)
+            self.assertIn("Bạn nên ưu tiên",r);self.assertIn("ăn sáng",r)
+            self.assertNotIn("đi tập thể dục",r)
+        reason=self.b.tra_loi("Tại sao công việc đó lại được ưu tiên?")
+        self.assertIn("ăn sáng",reason);self.assertIn("mức ưu tiên Cao",reason)
+        self.assertEqual(g.calls,[])
+    def test_shifted_time_prefix(self):
+        g=FakeGemini([]);self.b.gemini=g
+        now=dt.datetime(2026,12,22,10)
+        with patch("bot.bay_gio",return_value=now):
+            self.b.tra_loi("Sáng thứ Sáu tuần này lúc 9h họp nhóm, ưu tiên cao.")
+            self.b.tra_loi("Chiều thứ Sáu tuần này lúc 3h tập thể dục.")
+        rows={r[1]:r[2:5] for r in self.b.ds()}
+        self.assertEqual(rows["họp nhóm"],("2026-12-25","09:00","Cao"))
+        self.assertEqual(rows["tập thể dục"],("2026-12-25","15:00","Trung bình"))
+        self.assertEqual(g.calls,[])
+    def test_followup_all_requires_confirmation(self):
+        g=FakeGemini([]);self.b.gemini=g;before=self.b.ds()
+        self.b.tra_loi("Tôi đã làm xong công việc rồi")
+        self.assertIn("2 công việc",self.b.tra_loi("tất cả"))
+        self.assertEqual(self.b.ds(),before)
+        self.assertIn("đã đánh dấu hoàn thành 2",self.b.tra_loi("đồng ý"))
+        self.assertTrue(all(r[5] for r in self.b.ds()))
+        self.assertEqual(self.b.db.execute("SELECT xong FROM viec WHERE chu='bob'").fetchone()[0],0)
+        self.assertEqual(g.calls,[])
+    def test_completion_multiple_dates_screenshot(self):
+        g=FakeGemini([]);self.b.gemini=g
+        self.b.chay("UPDATE viec SET ngay=? WHERE chu=? AND so=1",("2026-12-23","alice"))
+        self.b.chay("UPDATE viec SET ngay=? WHERE chu=? AND so=2",("2026-12-27","alice"))
+        self.b.chay("INSERT INTO viec(ten,ngay,gio,uu_tien,xong,chu,so) VALUES(?,?,?,?,?,?,?)",("học phí","2026-12-30","17:00","Cao",0,"alice",4))
+        before=self.b.ds()
+        with patch("bot.bay_gio",return_value=dt.datetime(2026,12,22,10)):
+            r=self.b.tra_loi("Tôi đã làm xong công việc ngày mai và hôm 27 rồi")
+        self.assertIn("2 công việc",r);self.assertIn("ăn sáng",r);self.assertIn("đi tập thể dục",r)
+        self.assertNotIn("học phí",r);self.assertEqual(self.b.ds(),before)
+        self.assertIn("đã đánh dấu hoàn thành 2",self.b.tra_loi("đồng ý"))
+        self.assertEqual(self.b.ds("so=4")[0][5],0);self.assertEqual(g.calls,[])
+    def test_bulk_confirmation_cancel_and_changed_data(self):
+        self.b.tra_loi("Tôi đã làm xong tất cả công việc")
+        self.b.tra_loi("hủy")
+        self.assertEqual(len(self.b.ds("xong=0")),2)
+        self.b.tra_loi("Tôi đã làm xong tất cả công việc")
+        self.b.chay("UPDATE viec SET gio=? WHERE chu=? AND so=2",("22:00","alice"))
+        r=self.b.tra_loi("đồng ý")
+        self.assertIn("đã thay đổi",r);self.assertEqual(len(self.b.ds("xong=0")),2)
     def test_api_http_payload(self):
         class Resp:
             def __enter__(self): return self

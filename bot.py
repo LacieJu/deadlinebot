@@ -206,6 +206,8 @@ class Bot:
             rows.sort(key=lambda r: ({"Cao":0,"Trung bình":1,"Thấp":2}.get(r[4],1), r[2], r[3]))
         elif mode == "nearest": rows.sort(key=lambda r: (r[2],r[3]))
         if mode in ("nearest","priority_first"): rows = rows[:1]
+        if mode=="priority_first":
+            self.context["last_ranked"]={"id":rows[0][0],"priority":rows[0][4],"date":rows[0][2],"time":rows[0][3]} if rows else {}
         self.context["last_ids"] = [r[0] for r in rows[:30]]
         self.context["last_query"] = {"status":status, "start":start or "", "end":end or ""}
         label = {"pending":"cần làm","done":"đã hoàn thành","all":"trong danh sách","overdue":"quá hạn","upcoming":"sắp đến hạn (7 ngày tới)"}.get(status,"phù hợp")
@@ -363,7 +365,7 @@ class Bot:
         if re.match(r"(?:(?:hay|giup minh|minh|toi|tao) )*(?:xem|tim|tra cuu|kiem tra|xoa|huy|sua|doi|chuyen|lui|danh dau|hoan thanh viec)\b",s): return False
         name=re.sub(r"^(?:(?:minh|toi|tao|can|phai|muon|se|co viec) )+","",name)
         if e.get("ngay") or e.get("gio"):
-            return bool(re.match(r"(?:nop|lam|hoan thanh (?!viec\b|cong viec\b|roi\b)\S+|doc|on|hoc|thi|hop|gui|dong|thanh toan|mua|don|di|chuan bi|viet|nhan|tra|gap|bai tap|bao cao|do an|bai lab|slide thuyet trinh|tieu luan|deadline|lich hop)\b",name))
+            return bool(re.match(r"(?:nop|lam|hoan thanh (?!viec\b|cong viec\b|roi\b)\S+|doc|on|hoc|thi|hop|gui|dong|thanh toan|mua|don|di|tap|chay|giat|lau|quet|rua|nau|an|hen|chuan bi|viet|nhan|tra|gap|bai tap|bao cao|do an|bai lab|slide thuyet trinh|tieu luan|deadline|lich hop)\b",name))
         # A bare imperative with a nonempty task can start a clarification.
         return bool(re.match(r"(?:nop|lam|doc|on|hoc|hop|gui|dong|thanh toan|chuan bi|viet)\s+\S+",name))
 
@@ -466,6 +468,59 @@ class Bot:
         p={"action":action,"task_id":i or 0,"target":target,"date":e.get("ngay",""),"time":e.get("gio",""),"priority":e.get("uu_tien","")}
         return self._execute_plan(p,c)
 
+    def _completion_scope(self,c,now,followup=False):
+        """Select only unfinished tasks in an explicitly stated all/date scope."""
+        s=norm(c)
+        all_scope=bool(re.fullmatch(r"(?:tat ca|toan bo|het)(?: roi)?",s) or
+            re.search(r"\b(?:tat ca|toan bo)(?: cac| nhung)? (?:cong viec|viec|deadline)\b",s) or
+            re.search(r"\b(?:lam xong|hoan thanh|da xong) (?:tat ca|toan bo|het)(?: roi)?$",s))
+        generic_date=bool(re.search(r"\b(?:cong viec|viec|deadline)(?: cua)? (?:hom|ngay|mai|mot|thu|chu nhat|cuoi tuan|tuan)\b",s))
+        if followup:
+            generic_date=generic_date or bool(re.match(r"^(?:hom|ngay|mai|mot|thu|chu nhat|cuoi tuan|tuan)\b",s))
+        if not (all_scope or generic_date):return None
+        dates=[]
+        if generic_date:
+            for part in re.split(r"\s+va\s+|,\s*",s):
+                parsed=tach(part,now)
+                if parsed.get("loi"):return "Ngày chưa hợp lệ. Bạn nhập lại ngày của công việc muốn hoàn thành nhé."
+                value=parsed.get("ngay")
+                # A standalone day of month such as 'hôm 27' means this month's 27th.
+                if not value:
+                    m=re.search(r"\b(?:hom|ngay) (\d{1,2})\b(?!\s*/)",part)
+                    if m:
+                        try:value=now.date().replace(day=int(m[1])).isoformat()
+                        except ValueError:return "Ngày chưa hợp lệ. Bạn nhập lại ngày của công việc muốn hoàn thành nhé."
+                if not value:
+                    return "Mình chưa xác định được hết ngày bạn nhắc đến. Bạn cho mình ngày cụ thể nhé."
+                if value not in dates:dates.append(value)
+        rows=[r for r in self.ds("xong=0") if not dates or r[2] in dates]
+        if not rows:
+            return "Không có công việc chưa hoàn thành trong những ngày bạn chọn." if dates else "Hiện không còn công việc nào cần hoàn thành."
+        missing=[dt.date.fromisoformat(d).strftime("%d/%m/%Y") for d in dates if not any(r[2]==d for r in rows)]
+        note=("Ngày "+", ".join(missing)+" không có công việc chưa hoàn thành.\n\n") if missing else ""
+        if len(rows)==1:
+            self.context.pop("pending",None)
+            return note+self._execute_plan({"action":"hoan_thanh","task_id":rows[0][0]},f"hoàn thành việc {rows[0][0]}")
+        if len(rows)>100:return "Bạn chọn tối đa 100 công việc mỗi lần nhé."
+        self.context["pending"]={"action":"bulk_complete","confirm":True,"items":[list(r) for r in rows]}
+        self.dang_cho=None
+        return note+f"Bạn muốn đánh dấu hoàn thành {len(rows)} công việc sau phải không?\n\n"+self.hien(rows)+"\n\nNhắn 'đồng ý' để xác nhận hoặc 'hủy' để giữ nguyên."
+
+    def _confirm_bulk_complete(self,pending):
+        items=pending.get("items") or []
+        if not items:return "Không còn công việc nào cần cập nhật."
+        transaction=self.db.transaction() if hasattr(self.db,"transaction") else self.db
+        try:
+            with transaction:
+                for i,name,date,clock,priority,done in items:
+                    cursor=self.db.execute("UPDATE viec SET xong=1 WHERE so=? AND chu=? AND ten=? AND ngay=? AND gio=? AND uu_tien=? AND xong=0",(i,self.chu,name,date,clock,priority))
+                    if cursor.rowcount!=1:raise ValueError("task changed")
+        except ValueError:
+            return "Danh sách công việc đã thay đổi. Bạn chọn lại những việc muốn hoàn thành nhé; mình chưa cập nhật công việc nào trong lượt này."
+        rows=[r for item in items for r in self.ds("so=?",(item[0],))]
+        self.context["last_ids"]=[r[0] for r in rows]
+        return f"Mình đã đánh dấu hoàn thành {len(rows)} công việc!\n\n"+self.hien(rows)
+
     def tra_loi(self, c, history=()):
         self.last_engine="ML + luật"
         s=norm(c); now=bay_gio()
@@ -477,7 +532,10 @@ class Bot:
             return "Được rồi, mình đã bỏ qua yêu cầu đó."
         if pending.get("confirm"):
             self.context.pop("pending",None)
-            if s in ("dong y","ok","co","xac nhan","xoa di","xoa"):
+            if pending.get("action")=="bulk_complete":
+                if s in ("dong y","ok","co","xac nhan","hoan thanh di","danh dau di","duoc"):
+                    return self._confirm_bulk_complete(pending)
+            elif s in ("dong y","ok","co","xac nhan","xoa di","xoa"):
                 i=pending["task_id"]
                 if any(r[1]==pending.get("target") for r in self.ds("so=?",(i,))):
                     self.xoa_viec(i); self.context["last_ids"]=[]
@@ -492,10 +550,17 @@ class Bot:
         # Handle a multi-line list before any single-intent parser or pending update.
         batch=self._batch_create(c,now)
         if batch is not None:return batch
+        # If the bot just asked which task was completed, "all"/a date is a selection, not a new list request.
+        if pending.get("action")=="hoan_thanh" and not read_question(c):
+            selected=self._completion_scope(c,now,followup=True)
+            if selected is not None:return selected
         # Recognize a statement of completion before retrieval or FAQ routing.
         if completion_statement(c):
             self.context.pop("pending",None);self.dang_cho=None
             e=tach(c,now); i=e.get("id")
+            if i is None:
+                selected=self._completion_scope(c,now)
+                if selected is not None:return selected
             if i is not None:
                 if not 0<i<2**63:return "Mã số công việc chưa hợp lệ."
                 rows=self.ds("so=?",(i,))
@@ -515,6 +580,14 @@ class Bot:
         if create is not None and not (pending.get("action")=="them" and not pending.get("name") and not re.match(r"(?:them|tao|ghi|luu)\b",s)):
             self.context.pop("pending",None);self.dang_cho=None
             return self._execute_plan(create,"thêm "+c)
+        if re.search(r"\b(?:tai sao|vi sao|ly do)\b",s) and re.search(r"\b(?:uu tien|lam truoc|xep truoc|chon)\b",s) and re.search(r"\b(?:viec do|viec nay|viec ay|cai do|cai nay)\b",s):
+            ranked=self.context.get("last_ranked") or {}
+            if ranked.get("id"):
+                rows=self.ds("so=?",(ranked["id"],))
+                if rows and not rows[0][5] and rows[0][2:5]==(ranked["date"],ranked["time"],ranked["priority"]):
+                    r=rows[0]
+                    return f"Mình đã gợi ý {r[1]} (mã số {r[0]}) vì công việc này có mức ưu tiên {r[4]}, hạn {r[3]} ngày {dt.date.fromisoformat(r[2]).strftime('%d/%m/%Y')}.\n\nNguyên tắc: Cao trước Trung bình, Trung bình trước Thấp. Khi cùng mức ưu tiên, việc đến hạn sớm hơn được chọn trước."
+            return "Mình xếp việc chưa hoàn thành theo mức ưu tiên, rồi theo hạn sớm nhất. Bạn hỏi mình công việc nên làm trước để xem gợi ý cụ thể nhé."
         is_faq, topic = faq_route(c)
         if is_faq:
             # FAQ never queries or mutates task records. Preserve an unfinished create.

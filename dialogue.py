@@ -46,12 +46,12 @@ def query_info(c, now, previous=None):
     elif re.search(r'\b(?:sap den han|sap toi han|sap het han|sap toi|sap den)\b',s): p['status']='upcoming'
     if re.search(r'\b(?:bao nhieu|may viec|so luong|dem)\b',s): p['mode']='count'
     elif re.search(r'\b(?:gan nhat|som nhat|deadline tiep theo)\b',s): p['mode']='nearest'
-    elif re.search(r'\b(?:viec nao.*(?:lam truoc|uu tien)|lam gi truoc|uu tien viec nao|gap nhat|quan trong nhat|nen lam gi|nen lam viec nao|(?:cong )?viec (?:can|nen|phai) uu tien|(?:cong )?viec uu tien (?:hien tai|bay gio|la gi)|nen uu tien gi|uu tien gi truoc)\b',s): p['mode']='priority_first'
+    elif re.search(r'\b(?:viec nao.*(?:lam truoc|uu tien)|lam gi truoc|uu tien (?:cong )?viec (?:nao|gi)|uu tien (?:deadline|cai) nao|(?:cong )?viec (?:nao|gi).*(?:uu tien|lam truoc|truoc tien)|nen lam (?:cong )?viec (?:nao|gi)|nen lam gi|gap nhat|quan trong nhat|(?:cong )?viec (?:can|nen|phai) uu tien|(?:cong )?viec uu tien (?:hien tai|bay gio|la gi)|nen uu tien gi|uu tien gi truoc|lam (?:cong )?viec nao truoc)\b',s): p['mode']='priority_first'
     elif re.search(r'\b(?:sap xep|xep hang|thu tu).*\b(?:uu tien|cong viec)\b',s): p['mode']='priority_order'
     elif re.search(r'\bco\b.*\bkhong\b$',s) or re.search(r'\b(?:hoan thanh|xong)\b.*\bchua$',s): p['mode']='yes_no'; p.setdefault('status','done' if re.search(r'\b(?:hoan thanh|xong)\b.*\bchua$',s) else 'pending')
     if 'uu_tien' in e:
         p['priority']=e['uu_tien']
-        if p.get('mode')=='priority_first' and not re.search(r'\b(?:lam truoc|gap nhat|quan trong nhat|nen lam)\b',s): p.pop('mode')
+        if p.get('mode')=='priority_first' and not re.search(r'\b(?:lam truoc|truoc tien|gap nhat|quan trong nhat|nen lam|nao truoc|gi truoc|uu tien nhat)\b',s): p.pop('mode')
     if 'ngay' in e: p['start']=p['end']=e['ngay']
     if 'id' in e: p['task_id']=e['id']
     date=now.date(); mon=date-dt.timedelta(days=date.weekday())
