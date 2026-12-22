@@ -5,6 +5,18 @@ from train import huan_luyen
 from hoidap import HoiDap, DU_LIEU
 from dialogue import norm, query_info, read_question
 
+HUONG_DAN = """Mình có thể giúp bạn:
+1. Tạo deadline: cho mình biết tên việc, ngày hạn, giờ và mức ưu tiên (nếu có).
+2. Xem danh sách công việc đang cần làm.
+3. Tra cứu deadline theo tên việc hoặc theo ngày.
+4. Cập nhật ngày, giờ hoặc tên của một công việc.
+5. Đặt mức ưu tiên: cao, trung bình hoặc thấp.
+6. Đánh dấu công việc đã hoàn thành.
+7. Xóa công việc không còn cần nữa.
+Khi sửa, xóa hoặc đánh dấu hoàn thành, bạn nhớ kèm mã số của công việc nhé."""
+HELP = "Chào bạn! Mình là DeadlineBot, giúp bạn ghi nhớ và theo dõi các hạn công việc.\n\n" + HUONG_DAN + "\n\nHôm nay bạn muốn mình hỗ trợ việc gì?"
+THU = ["thứ Hai", "thứ Ba", "thứ Tư", "thứ Năm", "thứ Sáu", "thứ Bảy", "Chủ nhật"]
+
 @lru_cache(maxsize=1)
 def hoi_dap_cache():
     return HoiDap()
@@ -34,9 +46,7 @@ class Bot:
     def xoa_viec(self, so):
         self.chay("DELETE FROM viec WHERE so=? AND chu=?", (so, self.chu))
 
-def ds(self, where="1", args=()):
-    if where == "1":
-        where = "TRUE"
+    def ds(self, where="TRUE", args=()):
         return self.db.execute(f"SELECT so,ten,ngay,gio,uu_tien,xong FROM viec WHERE chu=? AND ({where}) ORDER BY xong, ngay, gio", (self.chu, *args)).fetchall()
 
     def _bam(self, mk, muoi):
@@ -86,7 +96,7 @@ def ds(self, where="1", args=()):
         """Tìm việc mà tên chứa TẤT CẢ các từ nội dung người dùng nhắc đến."""
         if y == "sua" and "tên" in c.lower() and "thành" in c.lower(): c = c[:c.lower().index("thành")]
         tu = {w for w in re.findall(r"[a-z0-9]+", bo_dau(tach(c)["ten"])) if w not in self.BO}
-        rows = self.ds("xong=0" if y == "hoan_thanh" else "1")
+        rows = self.ds("xong=0" if y == "hoan_thanh" else "TRUE")
         for bo in (set(), {"nop", "lam"}):
             can = tu - bo
             kq = [r for r in rows if can and can <= set(re.findall(r"[a-z0-9]+", bo_dau(r[1])))]
