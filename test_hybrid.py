@@ -157,6 +157,54 @@ class Tests(unittest.TestCase):
 
     def test_current_count(self):
         self.assertIn('2 công việc',self.b.tra_loi('hiện tại có bao nhiêu công việc chưa hoàn thành'))
+    def test_priority_question_screenshot(self):
+        g=FakeGemini([]); self.b.gemini=g
+        self.b.chay("UPDATE viec SET xong=1 WHERE chu=? AND so=1",("alice",))
+        before=self.b.ds()
+        for c in ("công việc cần ưu tiên hiện tại là gì","công việc cần ưu tiên","cần ưu tiên việc nào"):
+            r=self.b.tra_loi(c)
+            self.assertIn("đi tập thể dục",r); self.assertNotIn("java",r)
+        self.assertEqual(self.b.ds(),before); self.assertEqual(g.calls,[])
+    def test_faq_priority_no_query(self):
+        g=FakeGemini([]); self.b.gemini=g
+        before=self.b.ds()
+        for c in ("bot tính toán ưu tiên công việc thông qua điều kiện gì","tính toán ưu tiên công việc thông qua điều kiện gì","tiêu chí xếp ưu tiên là gì"):
+            r=self.b.tra_loi(c)
+            self.assertIn("Cao đứng trước",r); self.assertIn("hạn sớm hơn",r)
+            self.assertNotIn("ăn sáng",r)
+        self.assertEqual(self.b.ds(),before); self.assertEqual(g.calls,[])
+    def test_faq_capabilities(self):
+        g=FakeGemini([]); self.b.gemini=g
+        self.assertIn("Machine Learning",self.b.tra_loi("bot dùng công nghệ gì"))
+        self.assertIn("giúp bạn ghi nhớ",self.b.tra_loi("bot đáp ứng nhu cầu gì"))
+        self.assertIn("Ví dụ",self.b.tra_loi("cách tạo deadline"))
+        self.assertEqual(g.calls,[])
+    def test_faq_gemini_cannot_write(self):
+        g=FakeGemini([plan("xoa",task_id=1)]); self.b.gemini=g
+        before=self.b.ds()
+        self.b.tra_loi("giải thích cách hệ thống deadlinebot hoạt động khi nhận một câu không rõ")
+        self.assertEqual(self.b.ds(),before)
+    def test_completion_followup_across_requests(self):
+        g=FakeGemini([]); self.b.gemini=g
+        self.assertIn("công việc nào",self.b.tra_loi("hoàn thành việc rồi"))
+        self.assertEqual(self.b.context["pending"]["action"],"hoan_thanh")
+        # Simulate Flask creating a new Bot and restoring serialized session context.
+        b=Bot(model=self.model,chu="alice",gemini=g,connection=self.b.db)
+        b.context=json.loads(json.dumps(self.b.context))
+        self.assertIn("không tìm thấy",b.tra_loi("999"))
+        self.assertIn("đã hoàn thành",b.tra_loi("1"))
+        self.assertEqual(b.ds("so=1")[0][5],1)
+        self.assertEqual(b.ds("so=2")[0][5],0)
+        self.assertNotIn("pending",b.context); self.assertEqual(g.calls,[])
+    def test_completion_followup_name_and_cancel(self):
+        g=FakeGemini([]); self.b.gemini=g
+        self.b.tra_loi("hoàn thành việc rồi")
+        self.b.tra_loi("hủy")
+        self.assertEqual(self.b.ds("so=1")[0][5],0)
+        self.b.tra_loi("hoàn thành việc rồi")
+        self.assertIn("đã hoàn thành",self.b.tra_loi("đi tập thể dục"))
+        self.assertEqual(self.b.ds("so=2")[0][5],1)
+        self.assertEqual(g.calls,[])
     def test_api_http_payload(self):
         class Resp:
             def __enter__(self): return self

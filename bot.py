@@ -2,7 +2,7 @@ import hashlib, os, re, sqlite3, datetime as dt, time
 from functools import lru_cache
 from nlp import tach, bo_dau, bay_gio
 from train import huan_luyen
-from hoidap import HoiDap, DU_LIEU
+from hoidap import HoiDap, DU_LIEU, faq_route
 from dialogue import norm, query_info, read_question
 
 HUONG_DAN = """Mình có thể giúp bạn:
@@ -409,7 +409,63 @@ class Bot:
             return "Được rồi, mình sẽ không thay đổi công việc."
         if re.search(r"\b(?:va|roi|sau do)\s+(?:xoa|sua|them|tao|hoan thanh|danh dau|doi)\b",s) and re.search(r"\b(?:xoa|sua|them|tao|hoan thanh|danh dau|doi)\b",s.split(" va ")[0]):
             return "Bạn nhắn từng yêu cầu một giúp mình để tránh thay đổi nhầm công việc nhé."
+        is_faq, topic = faq_route(c)
+        if is_faq:
+            # FAQ never queries or mutates task records. Preserve an unfinished create.
+            if topic is None: topic=self.hoidap.tim(c)
+            if topic is not None:
+                return DU_LIEU[topic][1] or HUONG_DAN
+            if self.gemini and self.gemini.enabled and time.time() >= self.context.get("gemini_retry_after",0):
+                hint=self.ml_goi_y(c); hint["route"]="hoi_dap_only"
+                answer=self.gemini.interpret(c,now,hint,history,{})
+                if answer and answer.get("action") in ("hoi_dap","hoi_lai") and answer.get("reply"):
+                    self.last_engine="ML + Gemini"
+                    return answer["reply"]
+                if answer is None: self.context["gemini_retry_after"]=time.time()+30
+            return "Bạn muốn mình giải thích cách tạo deadline, cách xếp mức ưu tiên, cách tra cứu hay cách hệ thống hoạt động?"
         local=query_info(c,now,self.context.get("last_query"))
+        # A clarification reply is scoped to the action already requested by this user.
+        if local is None and pending.get("action") in ("hoan_thanh","xoa","sua","uu_tien") and not read_question(c):
+            a=pending["action"]
+            label={"hoan_thanh":"hoàn thành","xoa":"xóa","sua":"sửa","uu_tien":"đổi mức ưu tiên"}[a]
+            number=re.fullmatch(r"(?:(?:cong )?viec |ma |deadline )?(?:so )?#?(\d{1,18})(?: nhe| nha| di)?",s)
+            if number:
+                i=int(number[1])
+                rows=self.ds("so=?",(i,))
+                if not rows:
+                    return f"Mình không tìm thấy công việc số {i}. Bạn nhập lại mã số cần {label} nhé."
+                p=dict(pending,task_id=i,target=rows[0][1])
+                self.dang_cho=None
+                return self._execute_plan(p,f"{label} việc {i}")
+            if pending.get("task_id") and a in ("sua","uu_tien"):
+                e=tach(c,now); p=dict(pending)
+                for key,field in (("date","ngay"),("time","gio"),("priority","uu_tien")):
+                    if e.get(field):p[key]=e[field]
+                if e.get("loi"):return e["loi"]
+                if not re.match(r"^(?:them|tao|xoa|sua|hoan thanh|danh dau|xem|tim)\b",s) and p!=pending:
+                    return self._execute_plan(p,f"{label} việc {pending['task_id']}")
+            if not re.match(r"^(?:them|tao|xoa|sua|doi|hoan thanh|danh dau|xong|xem|tim|cam on|chao)\b",s) and not re.search(r"\b(?:khong|chua|huy)\b",s):
+                matches=[r for r in self.ds() if norm(r[1])==s]
+                if len(matches)==1:
+                    i=matches[0][0]
+                    self.dang_cho=None
+                    # For deletion by name, keep explicit confirmation before writing.
+                    if a=="xoa":
+                        self.context["pending"]={"action":"xoa","task_id":i,"target":matches[0][1],"confirm":True}
+                        return f"Bạn có muốn xóa công việc số {i}: {matches[0][1]} không? Nhắn 'đồng ý' hoặc 'hủy'."
+                    return self._execute_plan(dict(pending,task_id=i,target=matches[0][1]),f"{label} việc {i}")
+        # Missing object: ask once locally and store the intended action in web_session.
+        bare_ops=(
+            ("hoan_thanh",r"(?:minh |toi |tao |da )?(?:hoan thanh|lam xong|xong|da xong|danh dau (?:da )?(?:hoan thanh|xong))(?: (?:cong )?viec)?(?: roi)?(?: nhe| nha)?"),
+            ("xoa",r"(?:xoa|bo|go|huy) (?:cong )?viec(?: nhe| nha)?"),
+            ("sua",r"(?:sua|cap nhat|doi) (?:cong )?viec(?: nhe| nha)?"),
+        )
+        if local is None and not read_question(c):
+            for a,pattern in bare_ops:
+                if re.fullmatch(pattern,s):
+                    self.context["pending"]={"action":a}; self.dang_cho=None
+                    label={"hoan_thanh":"hoàn thành","xoa":"xóa","sua":"sửa"}[a]
+                    return f"Bạn muốn {label} công việc nào? Bạn nhắn mã số hoặc tên công việc nhé."
         if pending.get("action")=="them" and not c.rstrip().endswith("?") and not re.search(r"\b(?:co|con|xem|tim|bao nhieu|viec nao|viec gi|deadline nao)\b",s):
             e_pending=tach(c,now)
             if not e_pending.get("ten") and (e_pending.get("ngay") or e_pending.get("gio") or e_pending.get("uu_tien")):
@@ -419,6 +475,13 @@ class Bot:
         if local is None and not read_question(c) and self._implicit_create(s,c,e_now):
             fast=self._fast_write(c,now,pending)
             if fast is not None: return fast
+        number=re.fullmatch(r"(?:(?:cong )?viec |ma |deadline )?(?:so )?#?(\d{1,18})",s)
+        if number and not pending and self.dang_cho is None:
+            rows=self.ds("so=?",(int(number[1]),))
+            if rows:
+                self.context["last_ids"]=[rows[0][0]]
+                return self.hien(rows)+"\n\nBạn muốn hoàn thành, sửa hay xóa công việc này?"
+            return f"Mình không tìm thấy công việc số {number[1]}."
         ml=self.ml_goi_y(c)
         # Obvious local filters need not consume a Gemini call; complex requests go through LLM.
         if local is not None and not re.search(r"\b(?:va|hoac|tru|ngoai)\b",s) and not re.search(r"\bnhưng\b",c.lower()):

@@ -31,7 +31,7 @@ def query_info(c, now, previous=None):
     elif re.search(r'\b(?:sap den han|sap toi han|sap het han|sap toi|sap den)\b',s): p['status']='upcoming'
     if re.search(r'\b(?:bao nhieu|may viec|so luong|dem)\b',s): p['mode']='count'
     elif re.search(r'\b(?:gan nhat|som nhat|deadline tiep theo)\b',s): p['mode']='nearest'
-    elif re.search(r'\b(?:viec nao.*(?:lam truoc|uu tien)|lam gi truoc|uu tien viec nao|gap nhat|quan trong nhat|nen lam gi|nen lam viec nao)\b',s): p['mode']='priority_first'
+    elif re.search(r'\b(?:viec nao.*(?:lam truoc|uu tien)|lam gi truoc|uu tien viec nao|gap nhat|quan trong nhat|nen lam gi|nen lam viec nao|(?:cong )?viec (?:can|nen|phai) uu tien|(?:cong )?viec uu tien (?:hien tai|bay gio|la gi)|nen uu tien gi|uu tien gi truoc)\b',s): p['mode']='priority_first'
     elif re.search(r'\b(?:sap xep|xep hang|thu tu).*\b(?:uu tien|cong viec)\b',s): p['mode']='priority_order'
     elif re.search(r'\bco\b.*\bkhong\b$',s) or re.search(r'\b(?:hoan thanh|xong)\b.*\bchua$',s): p['mode']='yes_no'; p.setdefault('status','done' if re.search(r'\b(?:hoan thanh|xong)\b.*\bchua$',s) else 'pending')
     if 'uu_tien' in e:

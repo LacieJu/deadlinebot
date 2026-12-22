@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="csrf-token" content="{{ csrf }}"><title>DeadlineBot</title>
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-<script defer src="{{ url_for('static', filename='app.js') }}"></script>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='ui2') }}">
+<script defer src="{{ url_for('static', filename='app.js', v='ui2') }}"></script>
 </head>
 <body>
 <header class="topbar">
@@ -30,7 +30,7 @@
   <div class="sidebar-head"><h2>Công việc của bạn</h2><span id="task-count" class="count">0</span></div>
   <nav class="filters" aria-label="Lọc công việc"><button data-filter="pending" class="active">Cần làm</button><button data-filter="done">Đã xong</button><button data-filter="all">Tất cả</button></nav>
   <section id="tasks" class="tasks"></section>
-  <footer class="sidebar-foot"><details class="privacy"><summary>Quyền riêng tư</summary><p>Nếu bật Gemini, nội dung chat liên quan có thể được chuyển tới Google. Không nhập thông tin nhạy cảm.</p></details><button id="logout" class="secondary full" type="button">Đăng xuất</button></footer>
+  <footer class="sidebar-foot"><button id="logout" class="secondary full" type="button">Đăng xuất</button></footer>
  </aside>
  <section class="chat-area" aria-label="Trò chuyện">
   <div id="conversation" class="conversation" role="log" aria-live="polite"></div>
