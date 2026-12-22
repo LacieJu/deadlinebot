@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="vi" data-theme="dark">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="csrf-token" content="{{ csrf }}"><title>DeadlineBot</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+<script defer src="{{ url_for('static', filename='app.js') }}"></script>
+</head>
+<body>
+<header class="topbar">
+ <div class="brand"><span class="brand-icon" aria-hidden="true">D<span>•</span></span><div><strong>DeadlineBot</strong><small id="welcome">Trợ lý quản lý công việc</small></div></div>
+ <div class="top-actions"><button id="sidebar-toggle" class="icon-button hidden" type="button" aria-label="Danh sách công việc" title="Danh sách công việc">☰</button><button id="theme" class="theme-button" type="button" aria-label="Đổi giao diện">☀ <span>Sáng</span></button></div>
+</header>
+<main id="login" class="login">
+ <section class="login-card">
+  <div class="login-hero"><span class="brand-icon large" aria-hidden="true">D<span>•</span></span><h1>DeadlineBot</h1><p>Deadline để DeadlineBot nhớ,<br>bạn chỉ việc làm.</p></div>
+  <div class="tabs" role="tablist" aria-label="Tài khoản"><button type="button" id="tab-login" role="tab" aria-selected="true">Đăng nhập</button><button type="button" id="tab-register" role="tab" aria-selected="false">Đăng ký</button></div>
+  <form id="auth-form">
+   <label for="username">Tên đăng nhập</label><input id="username" name="username" placeholder="Nhập tên đăng nhập" autocomplete="username" maxlength="40" required>
+   <label for="password">Mật khẩu</label><input id="password" name="password" type="password" placeholder="Nhập mật khẩu" autocomplete="current-password" maxlength="128" required>
+   <div id="confirm-wrap" class="hidden"><label for="confirm">Nhập lại mật khẩu</label><input id="confirm" name="confirm" type="password" autocomplete="new-password" maxlength="128" placeholder="Nhập lại mật khẩu"></div>
+   <p id="login-error" class="error hidden" role="alert"></p><button type="submit" id="auth-submit" class="primary">Đăng nhập</button>
+  </form>
+  <div class="or"><span>hoặc</span></div><button id="guest" class="secondary full" type="button">Dùng thử với tài khoản khách</button>
+  <p class="hint">Tài khoản khách dùng thử, công việc sẽ bị xóa khi thoát.</p>
+ </section>
+</main>
+<main id="workspace" class="workspace hidden">
+ <aside id="sidebar" aria-label="Công việc của bạn">
+  <div class="sidebar-head"><h2>Công việc của bạn</h2><span id="task-count" class="count">0</span></div>
+  <nav class="filters" aria-label="Lọc công việc"><button data-filter="pending" class="active">Cần làm</button><button data-filter="done">Đã xong</button><button data-filter="all">Tất cả</button></nav>
+  <section id="tasks" class="tasks"></section>
+  <footer class="sidebar-foot"><details class="privacy"><summary>Quyền riêng tư</summary><p>Nếu bật Gemini, nội dung chat liên quan có thể được chuyển tới Google. Không nhập thông tin nhạy cảm.</p></details><button id="logout" class="secondary full" type="button">Đăng xuất</button></footer>
+ </aside>
+ <section class="chat-area" aria-label="Trò chuyện">
+  <div id="conversation" class="conversation" role="log" aria-live="polite"></div>
+  <div class="composer-wrap"><p id="chat-error" class="error hidden" role="alert"></p><form id="chat-form" class="composer"><textarea id="message" rows="1" placeholder="Nhập yêu cầu về công việc, deadline..." aria-label="Tin nhắn" maxlength="1500" required></textarea><button id="send" type="submit" aria-label="Gửi tin nhắn" title="Gửi tin nhắn">↑</button></form><div class="composer-hint">Enter để gửi · Shift + Enter để xuống dòng</div></div>
+ </section>
+</main>
+<div id="loading" role="status" class="page-loading hidden">Đang tải…</div>
+</body>
+</html>
