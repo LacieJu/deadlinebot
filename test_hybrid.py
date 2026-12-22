@@ -205,6 +205,20 @@ class Tests(unittest.TestCase):
         self.assertIn("đã hoàn thành",self.b.tra_loi("đi tập thể dục"))
         self.assertEqual(self.b.ds("so=2")[0][5],1)
         self.assertEqual(g.calls,[])
+    def test_empty_list_and_count_are_explicit(self):
+        self.b.chay("DELETE FROM viec WHERE chu=?",("alice",))
+        for phrase in ("danh sách công việc hiện tại là gì","danh sách công việc"):
+            self.assertIn("chưa có công việc nào trong danh sách",self.b.tra_loi(phrase))
+        self.assertIn("0 công việc",self.b.tra_loi("có bao nhiêu công việc chưa hoàn thành"))
+        self.assertIn("chưa có việc cần ưu tiên",self.b.tra_loi("công việc cần ưu tiên hiện tại là gì"))
+    def test_empty_filtered_results_are_specific(self):
+        self.b.chay("UPDATE viec SET xong=1 WHERE chu=? AND so=2",("alice",))
+        r=self.b.tra_loi("danh sách công việc cần làm ngày mai là gì")
+        self.assertIn("ngày mai",r);self.assertIn("không có công việc cần làm",r)
+        self.b.chay("UPDATE viec SET xong=1 WHERE chu=?",("alice",))
+        self.assertIn("đã hoàn thành tất cả",self.b.tra_loi("danh sách công việc cần làm"))
+        self.assertIn("không có công việc nào quá hạn",self.b.tra_loi("việc nào quá hạn"))
+        self.assertIn("mức ưu tiên cao",self.b.tra_loi("việc nào ưu tiên cao"))
     def test_api_http_payload(self):
         class Resp:
             def __enter__(self): return self

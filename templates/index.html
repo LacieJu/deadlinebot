@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="csrf-token" content="{{ csrf }}"><title>DeadlineBot</title>
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='ui2') }}">
-<script defer src="{{ url_for('static', filename='app.js', v='ui2') }}"></script>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='guest3') }}">
+<script defer src="{{ url_for('static', filename='app.js', v='guest3') }}"></script>
 </head>
 <body>
 <header class="topbar">
@@ -22,7 +22,7 @@
    <p id="login-error" class="error hidden" role="alert"></p><button type="submit" id="auth-submit" class="primary">Đăng nhập</button>
   </form>
   <div class="or"><span>hoặc</span></div><button id="guest" class="secondary full" type="button">Dùng thử với tài khoản khách</button>
-  <p class="hint">Tài khoản khách dùng thử, công việc sẽ bị xóa khi thoát.</p>
+  <p class="hint">Tài khoản khách dùng thử, công việc sẽ bị xóa khi thoát hoặc tải lại trang.</p>
  </section>
 </main>
 <main id="workspace" class="workspace hidden">

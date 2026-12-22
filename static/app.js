@@ -132,4 +132,4 @@ $("chat-form").addEventListener("submit",async e=>{
  catch(ex){typing.remove();err($("chat-error"),ex.message);$("message").value=message}
  finally{busy=false;$("send").disabled=false;$("message").focus()}
 });
-(async()=>{hide($("loading"),false);try{show(await api("/api/session"))}catch(e){err($("login-error"),e.message)}finally{hide($("loading"),true)}})();
+(async()=>{hide($("loading"),false);try{show(await api("/api/session",{}))}catch(e){err($("login-error"),e.message)}finally{hide($("loading"),true)}})();

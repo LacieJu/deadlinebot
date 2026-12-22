@@ -120,8 +120,12 @@ def home(): return render_template("index.html",csrf=csrf())
 @app.get("/healthz")
 def health(): return {"ok":True}
 
-@app.get("/api/session")
+@app.route("/api/session",methods=["GET","POST"])
 def current():
+    # A full page load posts with a valid CSRF token. Temporary guest sessions
+    # are discarded on reload; registered sessions and records stay intact.
+    if request.method=="POST" and session.get("user","").startswith("khach:"):
+        return logout()
     if not session.get("user"):return jsonify(user=None,csrf=csrf())
     return response_state()
 
@@ -166,8 +170,10 @@ def guest():
 def logout():
     u=session.get("user","");sid=session.get("sid","")
     if u:
-        if u.startswith("khach:"): db().execute("DELETE FROM viec WHERE chu=?",(u,))
-        db().execute("DELETE FROM web_session WHERE sid=? AND chu=?",(sid,u));db().commit()
+        # Serialize reset/logout with any in-flight chat/action for the same session.
+        with locks[hash(sid)%len(locks)]:
+            if u.startswith("khach:"): db().execute("DELETE FROM viec WHERE chu=?",(u,))
+            db().execute("DELETE FROM web_session WHERE sid=? AND chu=?",(sid,u));db().commit()
     session.clear()
     return jsonify(user=None,csrf=csrf())
 

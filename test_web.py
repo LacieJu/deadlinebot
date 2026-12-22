@@ -36,6 +36,24 @@ class WebTests(unittest.TestCase):
         self.post("/api/chat",{"message":"thêm báo cáo AI ngày mai"})
         self.post("/api/logout",{})
         self.assertEqual(self.post("/api/auth",{"mode":"login","username":"alice","password":"test123"}).json["tasks"][0]["name"],"báo cáo AI")
+    def test_guest_refresh_clears_data(self):
+        self.assertEqual(self.post("/api/guest",{}).status_code,200)
+        self.post("/api/chat",{"message":"thêm báo cáo AI ngày mai"})
+        with self.c.session_transaction() as sess: old_user=sess["user"]
+        self.assertEqual(len(self.c.get("/api/session").json["tasks"]),1)
+        self.assertEqual(self.c.post("/api/session",json={}).status_code,403)
+        self.assertIsNone(self.post("/api/session",{}).json["user"])
+        import sqlite3
+        with sqlite3.connect(os.environ["SQLITE_PATH"]) as conn:
+            for table in ("viec","web_session"):
+                self.assertEqual(conn.execute(f"SELECT count(*) FROM {table} WHERE chu=?",(old_user,)).fetchone()[0],0)
+        self.assertEqual(self.post("/api/guest",{}).json["tasks"],[])
+    def test_registered_refresh_keeps_data(self):
+        self.post("/api/auth",{"mode":"register","username":"alice","password":"test123","confirm":"test123"})
+        self.post("/api/chat",{"message":"thêm báo cáo AI ngày mai"})
+        state=self.post("/api/session",{}).json
+        self.assertEqual(state["user"]["name"],"alice")
+        self.assertEqual(state["tasks"][0]["name"],"báo cáo AI")
     def test_security(self):
         self.assertEqual(self.c.post("/api/guest",json={}).status_code,403)
         self.assertEqual(self.post("/api/chat",{"message":"xóa việc 1"}).status_code,401)

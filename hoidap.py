@@ -16,7 +16,7 @@ DU_LIEU = [
 ("bạn có nhắc nhở không|đến hạn có báo cho mình không|có gửi thông báo không|bạn nhắc trước được không|có chuông báo không",
  "Hiện mình chưa tự gửi thông báo nhắc hạn. Bạn vào xem danh sách, mình sẽ ghi rõ việc nào còn mấy ngày và việc nào đã quá hạn."),
 ("dữ liệu của mình có bị mất không|công việc được lưu ở đâu|người khác có xem được việc của mình không|thông tin có an toàn không|tài khoản khách có lưu không",
- "Mỗi tài khoản chỉ thấy công việc của mình. Ở bản web hiện tại, dữ liệu tài khoản đăng ký được lưu trong cơ sở dữ liệu. Công việc của tài khoản khách bị xóa khi đăng xuất; phiên khách chỉ dùng tạm thời."),
+ "Mỗi tài khoản chỉ thấy công việc của mình. Ở bản web hiện tại, dữ liệu tài khoản đăng ký được lưu trong cơ sở dữ liệu. Công việc của tài khoản khách bị xóa khi đăng xuất hoặc tải lại trang; phiên khách chỉ dùng tạm thời."),
 ("bạn là ai|bạn tên gì|giới thiệu về bạn đi|bạn là người hay máy|ai tạo ra bạn",
  "Mình là DeadlineBot, một chatbot giúp quản lý công việc cá nhân. Mình là chương trình máy tính, không phải người thật."),
 ("bạn làm được gì|bạn giúp được gì cho mình|chức năng của bạn là gì|hướng dẫn sử dụng|mình chưa biết dùng|giúp mình với",

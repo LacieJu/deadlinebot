@@ -185,7 +185,8 @@ class Bot:
 
     def loc_viec(self, p):
         """All reads are scoped to the signed-in user and use bound parameters."""
-        rows = self.ds()
+        all_rows = self.ds()
+        rows = all_rows[:]
         now = bay_gio()
         status = p.get("status") or ("all" if p.get("target") or p.get("task_id") else "pending")
         if status == "pending": rows = [r for r in rows if not r[5]]
@@ -209,9 +210,50 @@ class Bot:
         self.context["last_query"] = {"status":status, "start":start or "", "end":end or ""}
         label = {"pending":"cần làm","done":"đã hoàn thành","all":"trong danh sách","overdue":"quá hạn","upcoming":"sắp đến hạn (7 ngày tới)"}.get(status,"phù hợp")
         if not rows:
-            if mode == "count": return f"Bạn có 0 công việc {label} phù hợp với yêu cầu này."
-            if mode == "yes_no": return f"Không, hiện không có công việc {label} phù hợp với yêu cầu này."
-            return f"Mình không tìm thấy công việc {label} phù hợp với yêu cầu này."
+            if not all_rows:
+                message = "Hiện tại bạn chưa có công việc nào trong danh sách."
+                if mode == "count": return f"Bạn có 0 công việc {label}. " + message
+                if mode == "yes_no": return "Không. " + message
+                if mode in ("priority_first","priority_order","nearest"):
+                    return message + " Bạn chưa có việc cần ưu tiên." if mode != "nearest" else message
+                return message + " Bạn có thể nhắn tên công việc và hạn để mình tạo deadline mới."
+            # Explain what is empty rather than claiming the entire task list is empty.
+            if p.get("task_id"):
+                message = f"Không có công việc mã số {p['task_id']} phù hợp với điều kiện bạn yêu cầu."
+            elif p.get("target"):
+                message = "Mình không tìm thấy công việc khớp với tên và điều kiện bạn vừa yêu cầu."
+            else:
+                def fmt(value): return dt.date.fromisoformat(value).strftime("%d/%m/%Y")
+                when = ""
+                if start and end and start == end:
+                    when = ("hôm nay" if start == now.date().isoformat() else
+                            "ngày mai" if start == (now.date()+dt.timedelta(days=1)).isoformat() else
+                            "ngày " + fmt(start))
+                elif start and end: when = f"từ {fmt(start)} đến {fmt(end)}"
+                elif start: when = f"từ ngày {fmt(start)} trở đi"
+                elif end: when = f"đến hết ngày {fmt(end)}"
+                if status == "all": description = "công việc"
+                else: description = "công việc " + label
+                if p.get("priority"): description += " mức ưu tiên " + p["priority"].lower()
+                if when:
+                    message = f"Bạn không có {description} {when}."
+                elif p.get("priority"):
+                    message = f"Hiện tại bạn không có {description}."
+                elif status == "pending" and all(r[5] for r in all_rows):
+                    message = "Bạn đã hoàn thành tất cả công việc. Hiện không còn công việc nào cần làm."
+                elif status == "done":
+                    message = "Bạn chưa có công việc nào đã hoàn thành."
+                elif status == "overdue":
+                    message = "Hiện tại bạn không có công việc nào quá hạn."
+                elif status == "upcoming":
+                    message = "Bạn không có công việc nào sắp đến hạn trong 7 ngày tới."
+                else:
+                    message = f"Hiện tại bạn không có {description}."
+                if mode in ("priority_first","priority_order"):
+                    message += " Chưa có công việc cần ưu tiên trong phạm vi này."
+            if mode == "count": return f"Số công việc {label}: 0. " + message
+            if mode == "yes_no": return "Không. " + message
+            return message
         if mode == "count": return f"Bạn có {len(rows)} công việc {label} phù hợp với yêu cầu này."
         if mode == "yes_no": return f"Có, bạn có {len(rows)} công việc {label}."
         if mode == "nearest": return "Đây là công việc có hạn sớm nhất:\n\n" + self.hien(rows)
